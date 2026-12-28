@@ -9,11 +9,12 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, computed_field
 
 from repolens.guardrails import redact_secrets
 from repolens.report import Report
 from repolens.store import ChunkStore
+from repolens.web.highlight import Line, highlight
 
 # Display names of the models the demo uses; any other shows its model id.
 MODEL_NAMES = {
@@ -30,6 +31,12 @@ class CitedCode(BaseModel):
     url: str
     """The lines on GitHub, at the Snapshot's commit."""
     code: str
+
+    @computed_field
+    @property
+    def lines(self) -> list[Line]:
+        """The code in coloured pieces, for the page. Not saved with an example answer."""
+        return highlight(self.code, self.path)
 
 
 class CitedFinding(BaseModel):
@@ -137,7 +144,8 @@ def save_answer(path: Path, answer: Answer) -> None:
         if (saved.snapshot, saved.question) != (answer.snapshot, answer.question)
     ]
     answers.append(answer)
-    path.write_bytes(_ANSWERS.dump_json(answers, indent=2) + b"\n")
+    saved = _ANSWERS.dump_json(answers, indent=2, exclude_computed_fields=True)
+    path.write_bytes(saved + b"\n")
 
 
 def _time(event: dict[str, object]) -> datetime:

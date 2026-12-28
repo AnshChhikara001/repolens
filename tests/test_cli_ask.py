@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -92,6 +93,8 @@ def test_ask_can_save_the_answer_as_an_example_for_the_web_app(
     assert example.answer == "Hashed [1][2]."
     assert example.model == "scripted"
     assert example.findings[0].citations[0].code.startswith("def hash_password(")
+    [saved] = json.loads(examples.read_text())
+    assert "lines" not in saved["findings"][0]["citations"][0]  # coloured again on each load
     assert [step.action for step in example.steps] == ["search_code", "find_definition", "answer"]
     assert f"Saved the answer to {examples}" in result.stderr
 

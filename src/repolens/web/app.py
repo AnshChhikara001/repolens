@@ -150,10 +150,13 @@ def _address(request: Request) -> str:
 
 
 def _message(exc: Exception, settings: Settings) -> str:
-    """What went wrong, for the page. The Run log or the server log has the details."""
+    """What went wrong, for the page, which offers to try again.
+
+    The Run log or the server log has the details.
+    """
     if isinstance(exc, TimeoutError):
-        return f"The model took longer than {settings.chat_timeout:g}s to answer. Try again."
+        return f"The model took longer than {settings.chat_timeout:g}s to answer."
     if isinstance(exc, LLMError):
         return f"The model failed: {exc}"
     logger.error("A web app question failed", exc_info=exc)
-    return "Something went wrong while answering. Try again."
+    return "Something went wrong while answering."

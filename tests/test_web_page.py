@@ -31,7 +31,7 @@ SALT_URL = f"https://github.com/acme/shop/blob/{SHA}/app/auth.py#L3-L3"
 EXAMPLE: dict[str, Any] = {
     "snapshot": SNAPSHOT,
     "question": "Where is the salt?",
-    "answer": "In the `SALT` constant [1].",
+    "answer": "In the `SALT` constant [1], not in `salts[1]`.",
     "findings": [
         {
             "claim": "The salt is a module constant.",
@@ -54,6 +54,15 @@ EXAMPLE: dict[str, Any] = {
     "input_tokens": 30_000,
     "output_tokens": 900,
     "duration_s": 40.0,
+    "steps": [
+        {
+            "action": "search_code",
+            "args": {"query": "Where is the salt?"},
+            "shown": ["app/auth.py:1-3", "app/auth.py:6-7 hash_password"],
+            "at_s": 1.5,
+        },
+        {"action": "answer", "args": {}, "shown": [], "at_s": 20.0},
+    ],
 }
 HASHED = Finding(
     claim="Passwords are hashed with SHA-256 and a fixed salt.",
@@ -96,46 +105,69 @@ def site(store: ChunkStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     thread.join()
 
 
-def test_an_example_answer_shows_on_load_and_its_citation_opens_to_the_code(
+def test_an_example_answer_shows_on_load_with_the_code_and_the_steps_behind_it(
     site: str, page: Page
 ) -> None:
     page.goto(site)
 
+    expect(page.get_by_role("button", name="shop acme")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#asked")).to_have_text("Where is the salt?")
     answer = page.locator("#answer")
-    expect(page.get_by_role("radio", name="acme/shop")).to_be_checked()
-    expect(answer.get_by_role("heading")).to_have_text("Where is the salt?")
-    expect(answer).to_contain_text("Example answer by Claude Sonnet 5, about acme/shop@3f78685.")
-    expect(answer).to_contain_text(
+    expect(answer).to_have_text("In the SALT constant1, not in salts[1].")  # 1 is a button
+    expect(answer.get_by_role("button")).to_have_count(1)
+    expect(page.locator("#facts")).to_have_text(
+        "Claude Sonnet 5, 3 model calls, 30,900 tokens, 40.0 s"
+    )
+    expect(page.locator("#quarantined")).to_have_text(
         "Hidden from the model because it looks like a prompt injection: app/auth.py:20-30 backdoor"
     )
-    page.get_by_role("link", name="Finding 1").click()
-    expect(answer.locator("pre")).to_be_visible()
-    expect(answer.locator("pre .line")).to_have_text('3SALT = "pepper"')  # line number, line
-    expect(answer.get_by_role("link", name="Open these lines on GitHub")).to_have_attribute(
+
+    code = page.locator("#code")
+    expect(code.locator(".claim")).to_have_text("Claim 1: The salt is a module constant.")
+    expect(code.locator("pre .line")).to_have_text('3SALT = "pepper"')  # line number, line
+    expect(code.locator("pre .t-s")).to_have_text('"pepper"')
+    expect(code.get_by_role("link", name="Open these lines on GitHub")).to_have_attribute(
         "href", SALT_URL
     )
+
+    expect(page.locator("#source")).to_have_text("Recorded run")
+    steps = page.locator("#steps > li")
+    expect(steps).to_have_count(3)
+    expect(steps.nth(0)).to_contain_text("1.5 sSearched the code")
+    expect(steps.nth(0)).to_contain_text("your question, word for word")
+    expect(steps.nth(0).locator(".hit")).to_have_count(2)
+    expect(steps.nth(0).get_by_role("button")).to_have_text("1")  # only one excerpt is cited
+    expect(steps.nth(1)).to_contain_text("1 of 1 point at lines the agent read")
+    expect(steps.nth(2)).to_contain_text("Wrote the answer")
 
 
 def test_a_question_shows_its_steps_and_answer_then_the_limit_offers_an_own_key(
     site: str, page: Page
 ) -> None:
     page.goto(site)
-    question = page.get_by_label("Question")
+    question = page.get_by_label("Or ask your own")
 
     question.fill("How are passwords stored?")
     question.press("Enter")
 
     answer = page.locator("#answer")
-    expect(answer).to_contain_text("Answered just now by scripted")
-    expect(answer.locator(".prose")).to_have_text("Salted SHA-256 1.")
-    steps = page.locator("#steps li")
-    expect(steps.first).to_have_text(
-        "Searched for “How are passwords stored?” and found 6 excerpts"
+    expect(answer).to_have_text("Salted SHA-2561.")
+    expect(answer).to_be_focused()
+    expect(page.locator("#asked")).to_have_text("How are passwords stored?")
+    expect(page.locator("#source")).to_have_text("Live run")
+    expect(page.locator("#facts")).to_contain_text("scripted, 3 model calls")
+    expect(page.locator("#steps > li strong")).to_have_text(
+        [
+            "Searched the code",
+            "Looked up a definition",
+            "Checked every citation",
+            "Wrote the answer",
+        ]
     )
-    expect(steps.last).to_have_text("Writing the answer from what it found")
+    expect(page.locator("#code pre")).to_contain_text("def hash_password(password: str)")
 
-    page.get_by_role("button", name="Ask").click()
+    page.get_by_role("button", name="Ask", exact=True).click()
 
     expect(page.get_by_role("alert")).to_contain_text("1 questions an hour")
     expect(page.get_by_label("Gemini API key")).to_be_focused()
-    expect(answer).to_contain_text("Salted SHA-256")  # the last answer stays
+    expect(answer).to_have_text("Salted SHA-2561.")  # the last answer stays

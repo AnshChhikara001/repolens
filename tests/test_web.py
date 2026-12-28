@@ -160,6 +160,23 @@ def test_an_answer_streams_its_steps_then_the_cited_report(
             "url": f"https://github.com/acme/shop/blob/{SHA}/app/auth.py#L6-L7",
             "code": "def hash_password(password: str) -> str:\n"
             "    return hashlib.sha256((SALT + password).encode()).hexdigest()",
+            "lines": [
+                [
+                    ["k", "def"],
+                    ["", " "],
+                    ["f", "hash_password"],
+                    ["", "(password: "],
+                    ["b", "str"],
+                    ["", ") -> "],
+                    ["b", "str"],
+                    ["", ":"],
+                ],
+                [
+                    ["", "    "],
+                    ["k", "return"],
+                    ["", " hashlib.sha256((SALT + password).encode()).hexdigest()"],
+                ],
+            ],
         }
     ]
 
