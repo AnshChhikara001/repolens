@@ -107,13 +107,18 @@ def create_app(
         snapshot = _snapshot(body.snapshot)
 
         def answer(events: queue.Queue[tuple[str, object] | None]) -> None:
+            log: list[dict[str, object]] = []
+
             def progress(event: dict[str, object]) -> None:
+                log.append(event)
                 if event["event"] in PROGRESS_EVENTS:
-                    events.put((str(event.pop("event")), event))
+                    data = {key: value for key, value in event.items() if key != "event"}
+                    events.put((str(event["event"]), data))
 
             try:
                 report = run(body.question, snapshot, config, progress)
-                events.put(("report", answer_from_report(report, llm.name, store).model_dump()))
+                cited = answer_from_report(report, llm.name, store, log)
+                events.put(("report", cited.model_dump()))
             except Exception as exc:
                 events.put(("error", {"message": _message(exc, settings)}))
             finally:

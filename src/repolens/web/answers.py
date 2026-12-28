@@ -4,6 +4,8 @@ Example answers are saved in this form, so the page shows them without a model c
 database.
 """
 
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -35,6 +37,18 @@ class CitedFinding(BaseModel):
     citations: list[CitedCode]
 
 
+class Step(BaseModel):
+    """A Tool call of the Run, or its answer, as the page lists them."""
+
+    action: str
+    """The Tool's name, or `answer` for the last step."""
+    args: dict[str, str | int] = {}
+    shown: list[str] = []
+    """The Chunks the model was shown excerpts of, e.g. `app/auth.py:14-15 login`."""
+    at_s: float
+    """Seconds from the start of the Run."""
+
+
 class Answer(BaseModel):
     snapshot: str
     question: str
@@ -49,13 +63,32 @@ class Answer(BaseModel):
     input_tokens: int
     output_tokens: int
     duration_s: float
+    steps: list[Step] = []
 
 
 _ANSWERS = TypeAdapter(list[Answer])
 
 
-def answer_from_report(report: Report, model: str, store: ChunkStore) -> Answer:
-    """The Report with the code of each Citation, written by `model` (`provider:model`)."""
+def steps_from_events(events: Sequence[dict[str, object]]) -> list[Step]:
+    """The Run's Tool calls and its answer, from all its Run log events."""
+    steps: list[Step] = []
+    for event in events:
+        at_s = round((_time(event) - _time(events[0])).total_seconds(), 1)
+        if event["event"] == "tool":
+            fields = {"action": event["tool"], "args": event["args"], "shown": event["shown"]}
+            steps.append(Step.model_validate({**fields, "at_s": at_s}))
+        elif event["event"] == "step" and event["action"] == "answer":
+            steps.append(Step(action="answer", at_s=at_s))
+    return steps
+
+
+def answer_from_report(
+    report: Report, model: str, store: ChunkStore, events: Sequence[dict[str, object]]
+) -> Answer:
+    """The Report with the code of each Citation, written by `model` (`provider:model`).
+
+    `events` are the Run log events of its Run.
+    """
     snapshot = report.snapshot
     files: dict[str, dict[int, str]] = {}
     findings: list[CitedFinding] = []
@@ -88,6 +121,7 @@ def answer_from_report(report: Report, model: str, store: ChunkStore) -> Answer:
         input_tokens=sum(call.input_tokens for call in report.calls),
         output_tokens=sum(call.output_tokens for call in report.calls),
         duration_s=round(report.duration_s, 1),
+        steps=steps_from_events(events),
     )
 
 
@@ -104,6 +138,10 @@ def save_answer(path: Path, answer: Answer) -> None:
     ]
     answers.append(answer)
     path.write_bytes(_ANSWERS.dump_json(answers, indent=2) + b"\n")
+
+
+def _time(event: dict[str, object]) -> datetime:
+    return datetime.fromisoformat(str(event["time"]))
 
 
 def _lines(store: ChunkStore, report: Report, path: str) -> dict[int, str]:

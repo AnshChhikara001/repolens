@@ -133,7 +133,7 @@ def test_the_web_app_shows_cited_code_with_secrets_redacted(
     llm = ScriptedLLM(read_whole_file(), answer(config_line), ReportDraft(answer="Constant [1]."))
     report = run("Where is the password?", SNAPSHOT, config(ingested, llm, tmp_path))
 
-    shown = answer_from_report(report, "fake:scripted", ingested)
+    shown = answer_from_report(report, "fake:scripted", ingested, [])
 
     assert shown.findings[0].citations[0].code == 'DATABASE_PASSWORD = "[REDACTED]"'
     assert shown.quarantined == ["app/payments.py:13-19 refund"]
@@ -156,7 +156,7 @@ def test_the_web_app_redacts_a_private_key_whose_body_alone_is_cited(store: Chun
         1.0,
     )
 
-    shown = answer_from_report(report, "fake:scripted", store)
+    shown = answer_from_report(report, "fake:scripted", store, [])
 
     assert shown.findings[0].citations[0].code == "[REDACTED]\n[REDACTED]"
 
