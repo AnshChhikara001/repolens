@@ -40,6 +40,15 @@ EXAMPLE: dict[str, Any] = {
     "input_tokens": 30_000,
     "output_tokens": 900,
     "duration_s": 40.0,
+    "steps": [
+        {
+            "action": "search_code",
+            "args": {"query": "Where is the salt?"},
+            "shown": ["app/auth.py:1-3"],
+            "at_s": 1.5,
+        },
+        {"action": "answer", "args": {}, "shown": [], "at_s": 20.0},
+    ],
 }
 
 
@@ -125,7 +134,7 @@ def test_an_answer_streams_its_steps_then_the_cited_report(
     events = ask(client)
 
     names = [name for name, _ in events]
-    assert names == ["tool", "call", "step", "tool", "call", "step", "call", "report"]
+    assert names == ["tool", "step", "tool", "step", "report"]
     first_search = events[0][1]
     assert first_search["tool"] == "search_code"
     assert first_search["args"] == {"query": QUESTION}
@@ -136,6 +145,10 @@ def test_an_answer_streams_its_steps_then_the_cited_report(
     assert report["model"] == "scripted"
     assert report["calls"] == 3
     assert (report["input_tokens"], report["output_tokens"]) == (3000, 300)
+    steps = report["steps"]
+    assert [step["action"] for step in steps] == ["search_code", "find_definition", "answer"]
+    assert steps[0]["args"] == {"query": QUESTION}
+    assert steps[0]["shown"] == first_search["shown"]
     [finding] = report["findings"]
     assert finding["claim"] == HASHED.claim
     assert finding["citations"] == [
@@ -147,6 +160,23 @@ def test_an_answer_streams_its_steps_then_the_cited_report(
             "url": f"https://github.com/acme/shop/blob/{SHA}/app/auth.py#L6-L7",
             "code": "def hash_password(password: str) -> str:\n"
             "    return hashlib.sha256((SALT + password).encode()).hexdigest()",
+            "lines": [
+                [
+                    ["k", "def"],
+                    ["", " "],
+                    ["f", "hash_password"],
+                    ["", "(password: "],
+                    ["b", "str"],
+                    ["", ") -> "],
+                    ["b", "str"],
+                    ["", ":"],
+                ],
+                [
+                    ["", "    "],
+                    ["k", "return"],
+                    ["", " hashlib.sha256((SALT + password).encode()).hexdigest()"],
+                ],
+            ],
         }
     ]
 

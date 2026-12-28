@@ -35,7 +35,7 @@ EXAMPLES = HERE / "examples.json"
 STATIC = HERE / "static"
 MAX_QUESTION_CHARS = 500
 # The Run log events the page shows while a Run works.
-PROGRESS_EVENTS = frozenset({"tool", "step", "call"})
+PROGRESS_EVENTS = frozenset({"tool", "step"})
 
 logger = logging.getLogger(__name__)
 
@@ -107,13 +107,18 @@ def create_app(
         snapshot = _snapshot(body.snapshot)
 
         def answer(events: queue.Queue[tuple[str, object] | None]) -> None:
+            log: list[dict[str, object]] = []
+
             def progress(event: dict[str, object]) -> None:
+                log.append(event)
                 if event["event"] in PROGRESS_EVENTS:
-                    events.put((str(event.pop("event")), event))
+                    data = {key: value for key, value in event.items() if key != "event"}
+                    events.put((str(event["event"]), data))
 
             try:
                 report = run(body.question, snapshot, config, progress)
-                events.put(("report", answer_from_report(report, llm.name, store).model_dump()))
+                cited = answer_from_report(report, llm.name, store, log)
+                events.put(("report", cited.model_dump()))
             except Exception as exc:
                 events.put(("error", {"message": _message(exc, settings)}))
             finally:
@@ -145,10 +150,13 @@ def _address(request: Request) -> str:
 
 
 def _message(exc: Exception, settings: Settings) -> str:
-    """What went wrong, for the page. The Run log or the server log has the details."""
+    """What went wrong, for the page, which offers to try again.
+
+    The Run log or the server log has the details.
+    """
     if isinstance(exc, TimeoutError):
-        return f"The model took longer than {settings.chat_timeout:g}s to answer. Try again."
+        return f"The model took longer than {settings.chat_timeout:g}s to answer."
     if isinstance(exc, LLMError):
         return f"The model failed: {exc}"
     logger.error("A web app question failed", exc_info=exc)
-    return "Something went wrong while answering. Try again."
+    return "Something went wrong while answering."

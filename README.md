@@ -7,7 +7,7 @@
 
 repolens is an agentic code Q&A tool. One agent searches and reads the code until it can answer, a deterministic verifier drops every citation to lines the model wasn't shown, and a pinned eval measures how often it finds the right code. It's plain Python with a small model layer for Gemini and Claude and no agent framework, so every step is explainable.
 
-![The web app: a question about fastapi/typer, the answer with a numbered citation, and the cited lines of typer/main.py at the pinned commit](docs/images/web-app.png)
+![The web app: a question about encode/httpx, the answer with each claim in its own colour, and the cited lines of httpx/_client.py at the pinned commit](docs/images/web-app.png)
 
 ## Results
 
@@ -111,7 +111,7 @@ It prints markdown tables like the ones in [`evals/results/`](evals/results/).
 uv run repolens web         # http://127.0.0.1:8000
 ```
 
-Pick a demo repo, ask a question, and watch the Code Navigator's steps come in before the answer. Each Citation opens to its code and links to the lines on GitHub at the pinned commit. Every repo has example answers by Claude Sonnet 5 that show without a model call.
+Pick a demo repo and one of its questions, or ask your own and watch the Code Navigator's steps come in before the answer. Each claim in the answer has a colour; click it to see the cited lines next to it, with a link to them on GitHub at the pinned commit. The example answers are by Claude Sonnet 5 and show without a model call, with the recorded steps of their Run.
 
 The demo repos are the six in [`examples.json`](src/repolens/web/examples.json) that are ingested; `repolens ingest fastapi/typer@a80f6e5` adds one. Live questions use `CHAT_MODEL`, within `DEMO_RUNS_PER_HOUR` per visitor address and `DEMO_RUNS_PER_DAY` in all. Past a limit, the page offers a field for the visitor's own Gemini key.
 

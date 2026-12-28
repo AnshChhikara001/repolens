@@ -95,11 +95,12 @@ def ask(
             typer.echo(f"Ingested {_ingest_summary(result)}", err=True)
         config = RunConfig(llm, embedder, store, CrossEncoderReranker(), settings.runs_dir)
         typer.echo(f"Answering with {settings.chat_model}…", err=True)
+        events: list[dict[str, object]] = []
         with _timeout_as_message(settings.chat_timeout):
-            report = run(question, result.snapshot, config)
+            report = run(question, result.snapshot, config, events.append)
     typer.echo(str(report))
     if save_example is not None:
-        save_answer(save_example, answer_from_report(report, llm.name, store))
+        save_answer(save_example, answer_from_report(report, llm.name, store, events))
         typer.echo(f"Saved the answer to {save_example}", err=True)
 
 

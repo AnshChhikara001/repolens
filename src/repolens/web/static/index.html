@@ -5,63 +5,85 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>repolens</title>
   <meta name="description" content="Ask a question about an open-source repo and get an answer that cites the lines of code it rests on.">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f1efe9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b1917" media="(prefers-color-scheme: dark)">
-  <link rel="preload" href="/static/fonts/STIXTwoText.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/static/fonts/RedHatMono.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f7f8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232b2f38'/%3E%3Cpath d='M7 11h18M7 21h11' stroke='%23ffe03d' stroke-width='6'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleMono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body data-phase="loading">
   <a class="skip" href="#answer">Skip to the answer</a>
-  <header class="masthead">
+
+  <header class="top">
     <h1 translate="no">repolens</h1>
-    <p class="lede">Ask about an open-source repo. Every claim cites the lines it rests on.</p>
+    <p class="pitch">Answers about a repo, linked to its code.</p>
+    <p id="eval" class="eval">Cites <strong>84%</strong> of the files a good answer needs, over 29 test questions with Gemini 3.1 Flash-Lite. <a href="https://github.com/AnshChhikara001/repolens/blob/main/evals/README.md">How it was measured</a></p>
+    <a class="source-link" href="https://github.com/AnshChhikara001/repolens">Source on GitHub</a>
   </header>
 
-  <main>
-    <form id="ask" class="ask" novalidate>
-      <fieldset class="repos">
-        <legend>Repo</legend>
-        <div id="repos" class="repo-list"><p class="quiet">Loading the repos…</p></div>
-      </fieldset>
-
-      <label for="question" class="question-label">Question</label>
-      <div class="question-row">
-        <textarea id="question" name="question" rows="2" maxlength="500" required autocomplete="off"
-          placeholder="How does it decide whether to retry a request?"></textarea>
-        <button type="submit" id="submit">Ask</button>
+  <section class="pick" aria-label="Choose a repo and a question">
+    <div>
+      <h2 id="repo-title">Choose a repo</h2>
+      <div id="repos" class="repos" role="group" aria-labelledby="repo-title"><p role="status">Loading the repos…</p></div>
+    </div>
+    <div id="pick-question" class="pick-question">
+      <div class="question-head">
+        <h2 id="question-title">Questions</h2>
+        <p>Choose one. Its saved answer opens at once.</p>
       </div>
+      <ul id="examples" class="examples" aria-labelledby="question-title"></ul>
+      <a class="jump" href="#own">Or ask your own question</a>
+      <!-- On a phone, app.js moves this box below the answer. -->
+      <div id="own" class="own">
+        <p id="notice" class="notice" role="alert" hidden></p>
+        <div class="own-row">
+          <label for="question">Or ask your own</label>
+          <form id="ask" class="ask" novalidate>
+            <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off"></textarea>
+            <button type="submit" id="submit" class="go">Ask</button>
+          </form>
+          <details id="own-key" class="own-key">
+            <summary>Use your own Gemini key</summary>
+            <div class="key-box">
+              <label for="api-key">Gemini API key</label>
+              <input id="api-key" name="api_key" type="password" autocomplete="off" spellcheck="false">
+              <p>Questions are free up to the demo limit. Your own key skips it, and is not stored. <a href="https://aistudio.google.com/apikey">Get a free key</a></p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
 
-      <details id="own-key" class="own-key">
-        <summary>Use your own Gemini API key</summary>
-        <label for="api-key">Gemini API key</label>
-        <input id="api-key" name="api_key" type="password" autocomplete="off" spellcheck="false">
-        <p class="quiet">Questions on your key skip the demo limits. The key goes with each question you ask and is not stored. Get one free at <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
-      </details>
-
-      <p id="notice" class="notice" role="alert" hidden></p>
-    </form>
-
-    <section id="examples" class="examples" aria-labelledby="examples-heading" hidden>
-      <h2 id="examples-heading">Example answers</h2>
-      <p class="quiet">Answered earlier by <span id="examples-model"></span>. They show instantly, without a model call.</p>
-      <ul id="example-list"></ul>
+  <main id="main">
+    <section class="reading" aria-label="Answer">
+      <h2 id="asked"></h2>
+      <p class="how">Each colour is one claim. Click a colour to see the code behind it.</p>
+      <p id="answer" class="answer" tabindex="-1"></p>
+      <p id="facts" class="facts"></p>
+      <p id="quarantined" class="facts" hidden></p>
+      <section class="trail" aria-labelledby="trail-title">
+        <div class="run">
+          <h3 id="trail-title">How the agent found it</h3>
+          <span id="source"></span>
+          <button type="button" id="replay" class="replay">Replay</button>
+        </div>
+        <p class="key">Each square is a piece of code it read. A number shows a claim that uses it.</p>
+        <ol id="steps" class="steps"></ol>
+      </section>
     </section>
 
-    <section id="progress" class="progress" aria-live="polite" hidden>
-      <h2>Looking through the code</h2>
-      <ol id="steps"></ol>
-      <p id="usage" class="quiet"></p>
+    <!-- On a phone, app.js moves this under the sentence whose code it shows. -->
+    <section id="proof" class="proof" aria-labelledby="proof-title">
+      <div class="proof-head">
+        <h2 id="proof-title">The code behind the answer</h2>
+        <p>One tab for each claim</p>
+      </div>
+      <div id="flags" class="flags" role="group" aria-label="Claims"></div>
+      <div id="code" class="sheet"></div>
     </section>
-
-    <article id="answer" class="answer" tabindex="-1" hidden></article>
   </main>
-
-  <footer class="colophon">
-    <p>On 29 eval questions across five repos, the agent cites 84% of the files a good answer needs with Gemini 3.1 Flash-Lite, and 93–97% with Claude Sonnet 5. <a href="https://github.com/AnshChhikara001/repolens/blob/main/evals/README.md">How it was measured</a>.</p>
-    <p><a href="https://github.com/AnshChhikara001/repolens">Source on GitHub</a>.</p>
-  </footer>
 </body>
 </html>

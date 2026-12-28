@@ -72,7 +72,7 @@ Someone asking questions in the web app. Their Runs on our key are limited per v
 _Avoid_: user, client
 
 **Example answer**:
-A Report saved with the code of each Citation, which the web app shows without a model call.
+A Report saved with the code of each Citation and the Tool calls of its Run, which the web app shows without a model call.
 _Avoid_: showcase run, canned answer
 
 ### Evaluation
