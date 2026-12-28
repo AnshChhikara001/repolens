@@ -134,7 +134,7 @@ def test_an_answer_streams_its_steps_then_the_cited_report(
     events = ask(client)
 
     names = [name for name, _ in events]
-    assert names == ["tool", "call", "step", "tool", "call", "step", "call", "report"]
+    assert names == ["tool", "step", "tool", "step", "report"]
     first_search = events[0][1]
     assert first_search["tool"] == "search_code"
     assert first_search["args"] == {"query": QUESTION}

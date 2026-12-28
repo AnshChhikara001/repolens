@@ -2,7 +2,7 @@
 
 The demo needs a page where a visitor picks a repo, asks a question and checks the cited answer. It is one FastAPI app (`repolens web`) serving one static HTML page with hand-written CSS and a small vanilla JavaScript file. There is no build step and no frontend framework.
 
-`run()` takes an optional `on_event` callback that gets each Run log event as it is written. `POST /api/ask` runs the Run in a thread and streams the Tool calls, Agent steps and model calls as server-sent events, then the Report with the code of each Citation and a GitHub link to its lines at the pinned commit. The page reads the stream with `fetch`, since `EventSource` can't POST a body or keep an own key out of the URL. Everything from the model or the repo is added to the page as text, never as HTML.
+`run()` takes an optional `on_event` callback that gets each Run log event as it is written. `POST /api/ask` runs the Run in a thread and streams the Tool calls and Agent steps as server-sent events, then the Report with the code of each Citation and a GitHub link to its lines at the pinned commit. The page reads the stream with `fetch`, since `EventSource` can't POST a body or keep an own key out of the URL. Everything from the model or the repo is added to the page as text, never as HTML.
 
 The server splits the cited code into coloured pieces with Pygments (`highlight.py`) and sends them as `[kind, text]` pairs, which the page adds as text too. They are made on each load and not saved with the example answers.
 

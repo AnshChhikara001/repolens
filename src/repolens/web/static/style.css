@@ -294,8 +294,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
 @keyframes step-in { from { clip-path: inset(0 100% 0 0); } }
 .time { color: var(--soft); font-variant-numeric: tabular-nums; }
 .what { overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
-.hits { display: flex; gap: 4px; align-self: center; }
-.hit { display: flex; width: 23px; height: 23px; border-radius: 5px; background: #dde0e6; }
+.excerpts { display: flex; gap: 4px; align-self: center; }
+.excerpt { display: flex; gap: 2px; min-width: 23px; height: 23px; border-radius: 5px; background: #dde0e6; }
 
 /* The code */
 
@@ -458,8 +458,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
   .run h3 { width: 100%; }
   .step { grid-template-columns: 3.4em minmax(0, 1fr); }
   .what { grid-column: 2; white-space: normal; overflow-wrap: anywhere; }
-  .hits { grid-column: 2; flex-wrap: wrap; justify-self: start; margin: 4px 0 6px; }
-  .hit .mark { min-width: 23px; height: 23px; }
+  .excerpts { grid-column: 2; flex-wrap: wrap; justify-self: start; margin: 4px 0 6px; }
+  .excerpt .mark { min-width: 23px; height: 23px; }
 
   .proof { padding: 10px; }
   .answer .proof { margin: 12px -18px 18px; }

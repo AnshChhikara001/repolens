@@ -35,7 +35,7 @@ EXAMPLES = HERE / "examples.json"
 STATIC = HERE / "static"
 MAX_QUESTION_CHARS = 500
 # The Run log events the page shows while a Run works.
-PROGRESS_EVENTS = frozenset({"tool", "step", "call"})
+PROGRESS_EVENTS = frozenset({"tool", "step"})
 
 logger = logging.getLogger(__name__)
 

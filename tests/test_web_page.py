@@ -87,6 +87,25 @@ TWO_CLAIMS: dict[str, Any] = {
     ],
     "quarantined": [],
 }
+# One sentence for claims 1 and 2, and none for claim 3. One excerpt backs them all.
+THREE_CLAIMS: dict[str, Any] = {
+    **TWO_CLAIMS,
+    "question": "What does login compare?",
+    "answer": "It compares salted hashes [1][2].",
+    "findings": [
+        *TWO_CLAIMS["findings"],
+        {**EXAMPLE["findings"][0], "claim": "The salt never changes."},
+    ],
+    "steps": [
+        {
+            "action": "read_lines",
+            "args": {"path": "app/auth.py", "start_line": 1, "end_line": 15},
+            "shown": ["app/auth.py:1-15"],
+            "at_s": 1.5,
+        },
+        {"action": "answer", "args": {}, "shown": [], "at_s": 20.0},
+    ],
+}
 HASHED = Finding(
     claim="Passwords are hashed with SHA-256 and a fixed salt.",
     citations=[Citation(path="app/auth.py", start_line=6, end_line=7, symbol="hash_password")],
@@ -131,7 +150,7 @@ def site(store: ChunkStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     """The app on a free local port, allowing one question an hour on our key."""
     ingest(RepoRef("acme", "shop"), FixtureSource(), FakeEmbedder(), store)
     examples = tmp_path / "examples.json"
-    examples.write_text(json.dumps([EXAMPLE, TWO_CLAIMS]))
+    examples.write_text(json.dumps([EXAMPLE, TWO_CLAIMS, THREE_CLAIMS]))
 
     def scripted_model(settings: Settings, api_key: str | None = None) -> ScriptedLLM:
         return ScriptedLLM(
@@ -191,7 +210,7 @@ def test_an_example_answer_shows_on_load_with_the_code_and_the_steps_behind_it(
     expect(steps).to_have_count(3)
     expect(steps.nth(0)).to_contain_text("1.5 sSearched the code")
     expect(steps.nth(0)).to_contain_text("your question, word for word")
-    expect(steps.nth(0).locator(".hit")).to_have_count(2)
+    expect(steps.nth(0).locator(".excerpt")).to_have_count(2)
     expect(steps.nth(0).get_by_role("button")).to_have_text("1")  # only one excerpt is cited
     expect(steps.nth(1)).to_contain_text("1 of 1 point at lines the agent read")
     expect(steps.nth(2)).to_contain_text("Wrote the answer")
@@ -228,6 +247,10 @@ def test_a_question_shows_its_steps_and_answer_then_the_limit_offers_an_own_key(
     expect(page.get_by_label("Gemini API key")).to_be_focused()
     expect(answer).to_have_text("Salted SHA-2561.")  # the last answer stays
 
+    page.get_by_role("button", name="Where is the salt?").click()
+
+    expect(page.get_by_label("Gemini API key")).to_be_hidden()  # it would cover the code
+
 
 def test_a_click_on_a_citation_mark_opens_the_code_of_its_claim(site: str, page: Page) -> None:
     open_two_claims(page, site)
@@ -241,6 +264,20 @@ def test_a_click_on_a_citation_mark_opens_the_code_of_its_claim(site: str, page:
     expect(code.locator("pre")).to_contain_text('SALT = "pepper"')
     expect(mark).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#flags").get_by_role("button", pressed=True)).to_have_text("Claim 2")
+
+
+def test_a_sentence_with_two_claims_takes_the_colour_of_the_open_one(site: str, page: Page) -> None:
+    page.goto(site)
+    page.get_by_role("button", name="What does login compare?").click()
+    colour = "node => getComputedStyle(node).getPropertyValue('--c')"
+    sentence, code = page.locator(".seg-text"), page.locator("#proof")
+    first = code.evaluate(colour)
+    assert sentence.evaluate(colour) == first
+
+    page.locator("#answer").get_by_role("button", name="Claim 2: show its code").click()
+
+    assert code.evaluate(colour) != first
+    assert sentence.evaluate(colour) == code.evaluate(colour)
 
 
 def test_a_replay_is_labelled_as_recorded_and_ends_with_the_answer(site: str, page: Page) -> None:
@@ -274,6 +311,8 @@ def test_the_arrow_keys_go_through_the_claims_but_not_from_the_question_box(
     page.keyboard.press("ArrowLeft")
     expect(claim).to_contain_text("Claim 1")
 
+    page.keyboard.press("Shift+ArrowRight")  # selects text
+    expect(claim).to_contain_text("Claim 1")
     page.get_by_label("Or ask your own").press("ArrowRight")
     expect(claim).to_contain_text("Claim 1")
 
@@ -306,6 +345,18 @@ def test_on_a_phone_the_code_opens_under_the_clicked_sentence(site: str, page: P
     expect(page.locator("#main > #proof")).to_be_visible()  # back beside the answer
 
 
+def test_on_a_phone_a_claim_without_a_sentence_opens_from_the_steps(site: str, page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(site)
+    page.get_by_role("button", name="What does login compare?").click()
+
+    page.locator("#steps").get_by_role("button", name="Claim 3: show its code").click()
+
+    claim = page.locator("#code .claim")
+    expect(claim).to_have_text("Claim 3: The salt never changes.")
+    expect(claim).to_be_in_viewport()
+
+
 def test_a_failed_question_brings_back_the_last_answer_and_can_be_tried_again(
     site: str, page: Page, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -323,12 +374,15 @@ def test_a_failed_question_brings_back_the_last_answer_and_can_be_tried_again(
     expect(page.locator("#answer")).to_have_text("In the SALT constant1, not in salts[1].")
     expect(page.locator("#source")).to_have_text("Recorded run")
 
+    expect(alert.get_by_role("button", name="Try again")).to_be_focused()
+
     monkeypatch.setattr(limits, "build_llm", scripted_model)
     alert.get_by_role("button", name="Try again").click()
 
     expect(page.locator("#asked")).to_have_text("How are passwords stored?")
     expect(page.locator("#answer")).to_have_text("Salted SHA-2561.")
     expect(alert).to_be_hidden()
+    expect(page.get_by_label("Gemini API key")).to_be_hidden()
 
 
 def test_a_question_the_code_does_not_answer_shows_no_claims(

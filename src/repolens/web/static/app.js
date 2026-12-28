@@ -66,7 +66,7 @@ const number = (n) => n.toLocaleString("en-US");
 const plural = (n, word) => `${number(n)} ${word}${n === 1 ? "" : "s"}`;
 const baseName = (path) => path.split("/").pop();
 const lineRange = (from, to) => (from === to ? `${from}` : `${from}–${to}`);
-const colour = (claim) => `--c: var(--h${((claim - 1) % COLOURS) + 1})`;
+const colour = (claim) => `var(--h${((claim - 1) % COLOURS) + 1})`;
 const phone = matchMedia("(max-width: 999px)");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const phase = () => document.body.dataset.phase;
@@ -152,6 +152,7 @@ function pickRepo(repo) {
 function openExample(repo, example) {
   running?.abort();
   say("");
+  $("own-key").open = false; // it would cover the code
   pickRepo(repo);
   showAnswer(example, { live: false });
 }
@@ -196,6 +197,8 @@ async function ask(repo, text) {
   const failed = (message, action = againButton(() => ask(repo, text))) => {
     showAnswer(state.answer, { live: state.live, claim: state.claim, citation: state.citation });
     say(message, action);
+    // The button that asked was disabled or is gone, and took the focus with it.
+    if (document.activeElement === document.body) (action ?? question).focus();
   };
   try {
     const response = await fetch("/api/ask", {
@@ -216,8 +219,10 @@ async function ask(repo, text) {
     }
     const last = await follow(response.body, controller.signal, text);
     if (controller.signal.aborted) return;
-    if (last?.name === "report") showAnswer(last.data, { live: true, focus: true });
-    else failed(last ? last.data.message : "The answer stopped before it was done.");
+    if (last?.name === "report") {
+      $("own-key").open = false;
+      showAnswer(last.data, { live: true, focus: true });
+    } else failed(last ? last.data.message : "The answer stopped before it was done.");
   } catch (error) {
     if (!controller.signal.aborted) {
       console.error(error);
@@ -250,7 +255,7 @@ async function refusal(response) {
 async function follow(body, signal, asked) {
   const started = performance.now();
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
-  const hits = [];
+  const excerpts = [];
   let buffer = "";
   while (!signal.aborted) {
     const { value, done } = await reader.read();
@@ -266,10 +271,10 @@ async function follow(body, signal, asked) {
       if (name === "report" || name === "error") return { name, data };
       if (name === "tool") {
         const step = toolStep({ action: data.tool, args: data.args, shown: data.shown, at_s: at }, asked);
-        hits.push(...step.hits);
-        addStep(step, hits);
+        excerpts.push(...step.excerpts);
+        addStep(step, excerpts);
       } else if (name === "step" && data.action === "answer") {
-        addStep({ at, title: "Checking every citation", what: "then it writes the answer", hits: [] }, hits);
+        addStep({ at, title: "Checking every citation", what: "then it writes the answer", excerpts: [] }, excerpts);
       }
     }
   }
@@ -279,7 +284,7 @@ async function follow(body, signal, asked) {
 // The steps of a Run
 
 // A Chunk label such as `app/auth.py:6-7 hash_password`, with the claims that cite its lines.
-function hit(label, findings) {
+function excerpt(label, findings) {
   const [, path, from, to = from, symbol = ""] = label.match(/^(.+?):(\d+)(?:-(\d+))?(?: (.*))?$/) ?? [null, label, "0"];
   const cites = (c) => c.path === path && c.start_line <= Number(to) && c.end_line >= Number(from);
   const claims = findings.flatMap((finding, i) => (finding.citations.some(cites) ? [i + 1] : []));
@@ -287,15 +292,15 @@ function hit(label, findings) {
 }
 
 function toolStep({ action, args, shown, at_s: at }, asked, findings = []) {
-  const hits = shown.map((label) => hit(label, findings));
+  const excerpts = shown.map((label) => excerpt(label, findings));
   if (action === "search_code") {
-    return { at, hits, title: "Searched the code", what: args.query === asked ? "your question, word for word" : `“${args.query}”` };
+    return { at, excerpts, title: "Searched the code", what: args.query === asked ? "your question, word for word" : `“${args.query}”` };
   }
   if (action === "read_lines") {
-    return { at, hits, title: "Read a file", what: `${args.path}, lines ${args.start_line} to ${args.end_line}` };
+    return { at, excerpts, title: "Read a file", what: `${args.path}, lines ${args.start_line} to ${args.end_line}` };
   }
-  if (action === "find_definition") return { at, hits, title: "Looked up a definition", what: args.name };
-  return { at, hits, title: action, what: "" };
+  if (action === "find_definition") return { at, excerpts, title: "Looked up a definition", what: args.name };
+  return { at, excerpts, title: action, what: "" };
 }
 
 // The steps saved with an answer: its Tool calls, the check of its citations, and the writing.
@@ -304,12 +309,12 @@ function stepsOf(answer) {
   const kept = findings.reduce((sum, finding) => sum + finding.citations.length, 0);
   const steps = answer.steps.map((step) => {
     if (step.action !== "answer") return toolStep(step, answer.question, findings);
-    if (kept + rejected === 0) return { at: step.at_s, hits: [], title: "Stopped looking", what: "it found no code to cite" };
+    if (kept + rejected === 0) return { at: step.at_s, excerpts: [], title: "Stopped looking", what: "it found no code to cite" };
     const what = rejected ? `${kept} kept, ${rejected} dropped` : `${kept} of ${kept} point at lines the agent read`;
-    return { at: step.at_s, hits: [], title: "Checked every citation", what };
+    return { at: step.at_s, excerpts: [], title: "Checked every citation", what };
   });
   if (steps.length && findings.length) {
-    steps.push({ at: answer.duration_s, hits: [], title: "Wrote the answer", what: `from ${plural(findings.length, "checked finding")}` });
+    steps.push({ at: answer.duration_s, excerpts: [], title: "Wrote the answer", what: `from ${plural(findings.length, "checked finding")}` });
   }
   return steps;
 }
@@ -319,18 +324,18 @@ function stepItem(step, cited) {
     el("span", { class: "time" }, `${step.at.toFixed(1)} s`),
     el("strong", {}, step.title), " ",
     el("span", { class: "what", title: step.what }, step.what),
-    step.hits.length ? el("ul", { class: "hits", "aria-label": plural(step.hits.length, "excerpt") }, step.hits.map((h) => square(h, cited))) : null);
+    step.excerpts.length ? el("ul", { class: "excerpts", "aria-label": plural(step.excerpts.length, "excerpt") }, step.excerpts.map((e) => square(e, cited))) : null);
 }
 
-function square(h, cited) {
-  const title = `${h.path}:${lineRange(h.from, h.to)} ${h.symbol}`.trim();
-  return el("li", { class: "hit", title }, cited && h.claims.length ? mark(h.claims[0]) : null);
+function square(e, cited) {
+  const title = `${e.path}:${lineRange(e.from, e.to)} ${e.symbol}`.trim();
+  return el("li", { class: "excerpt", title }, cited ? e.claims.map(mark) : null);
 }
 
-function excerpt(h) {
+function excerptItem(e) {
   return el("li", {},
-    el("code", { translate: false, title: h.path }, `${baseName(h.path)}:${lineRange(h.from, h.to)}`),
-    el("code", { class: "symbol", translate: false }, h.symbol));
+    el("code", { translate: false, title: e.path }, `${baseName(e.path)}:${lineRange(e.from, e.to)}`),
+    el("code", { class: "symbol", translate: false }, e.symbol));
 }
 
 function startWorking(asked, source) {
@@ -351,13 +356,13 @@ function startWorking(asked, source) {
   if (phone.matches) $("asked").scrollIntoView({ block: "start" });
 }
 
-// Adds a step while a Run works; `hits` is all the code read so far.
-function addStep(step, hits) {
+// Adds a step while a Run works; `excerpts` is all the code read so far.
+function addStep(step, excerpts) {
   $("steps").append(stepItem(step, false));
-  if (!hits.length) return;
+  if (!excerpts.length) return;
   $("code").replaceChildren(
-    el("p", { class: "sheet-note" }, `${plural(hits.length, "excerpt")} read so far`),
-    el("ul", { class: "seen" }, hits.map(excerpt)));
+    el("p", { class: "sheet-note" }, `${plural(excerpts.length, "excerpt")} read so far`),
+    el("ul", { class: "seen" }, excerpts.map(excerptItem)));
 }
 
 // Plays the steps of the answer on the page again, faster, in proportion to their real times.
@@ -366,14 +371,14 @@ function replay() {
   const steps = stepsOf(answer);
   say("");
   startWorking(answer.question, "Recorded run, played faster");
-  const hits = [];
+  const excerpts = [];
   const next = (i) => {
     if (i === steps.length) {
       showAnswer(answer, { live, focus: true });
       return;
     }
-    hits.push(...steps[i].hits);
-    addStep(steps[i], hits);
+    excerpts.push(...steps[i].excerpts);
+    addStep(steps[i], excerpts);
     const gap = i + 1 < steps.length ? steps[i + 1].at - steps[i].at : 0;
     timer = setTimeout(() => next(i + 1), Math.min(1900, Math.max(700, gap * 140)));
   };
@@ -440,7 +445,7 @@ function segmentItem({ text, claims, tail }) {
   const open = (event) => {
     if (!String(getSelection())) showClaim(claims[0], 0, event.currentTarget);
   };
-  return el("span", { class: "seg", "data-claims": claims.join(" "), style: colour(claims[0]), onclick: open },
+  return el("span", { class: "seg", "data-claims": claims.join(" "), style: `--c: ${colour(claims[0])}`, onclick: open },
     el("span", { class: "seg-text" }, withCode(text)),
     el("span", { class: "marks" }, claims.map(mark)), tail, " ");
 }
@@ -452,7 +457,7 @@ function mark(claim) {
     class: "mark",
     "data-claim": claim,
     "aria-label": `Claim ${claim}: show its code`,
-    style: colour(claim),
+    style: `--c: ${colour(claim)}`,
     onclick: (event) => {
       event.stopPropagation(); // the sentence around it opens its own first claim
       showClaim(claim, 0, event.currentTarget);
@@ -473,9 +478,12 @@ function tab(claim, count) {
 function showClaim(claim, citation = 0, from = null) {
   if (phase() !== "done") return;
   Object.assign(state, { claim, citation });
-  document.body.style.setProperty("--c", `var(--h${((claim - 1) % COLOURS) + 1})`);
+  document.body.style.setProperty("--c", colour(claim));
   for (const seg of document.querySelectorAll(".seg")) {
-    seg.classList.toggle("on", seg.dataset.claims.split(" ").includes(String(claim)));
+    const claims = seg.dataset.claims.split(" ").map(Number);
+    const on = claims.includes(claim);
+    seg.classList.toggle("on", on);
+    seg.style.setProperty("--c", colour(on ? claim : claims[0]));
   }
   for (const button of document.querySelectorAll("[data-claim]")) {
     button.setAttribute("aria-pressed", String(Number(button.dataset.claim) === claim));
@@ -520,6 +528,7 @@ function placeProof(from = null) {
     ?? (proof.previousElementSibling?.matches(".seg.on") ? proof.previousElementSibling : document.querySelector(".seg.on"));
   if (!phone.matches || !seg || phase() !== "done") {
     if (proof.parentElement !== main) main.append(proof);
+    if (from && phone.matches) proof.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
     return;
   }
   if (seg.nextElementSibling !== proof) seg.after(proof);
@@ -543,7 +552,7 @@ phone.addEventListener("change", () => {
 // The arrow keys go through the claims.
 document.addEventListener("keydown", (event) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-  if (!step || phase() !== "done" || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!step || phase() !== "done" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   if (event.target.closest("input, textarea, pre")) return;
   const claim = state.claim + step;
   if (claim >= 1 && claim <= state.answer.findings.length) showClaim(claim);
