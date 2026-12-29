@@ -108,11 +108,14 @@ def ask(
 def web(
     host: Annotated[str, typer.Option(help="The address to listen on.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="The port to listen on.")] = 8000,
+    rerank: Annotated[
+        bool, typer.Option(help="Rerank the retrieved code. Off saves about 700 MB of memory.")
+    ] = True,
 ) -> None:
     """Serve the web app: ask about the demo repos in the browser."""
     settings = Settings()
     embedder = _embedder(settings)
-    application = create_app(settings, embedder, CrossEncoderReranker())
+    application = create_app(settings, embedder, CrossEncoderReranker() if rerank else None)
     typer.echo(f"repolens web app on http://{host}:{port}", err=True)
     # One process: the demo limits count Runs in memory.
     uvicorn.run(application, host=host, port=port)

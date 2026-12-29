@@ -283,3 +283,23 @@ def test_the_web_command_serves_the_app_in_one_process(
     assert isinstance(app, FastAPI)
     assert (host, port) == ("127.0.0.1", 8001)
     assert "http://127.0.0.1:8001" in result.output
+
+
+def test_the_web_command_can_serve_without_the_reranker(
+    offline: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_reranker() -> None:
+        raise AssertionError("the reranker was loaded")
+
+    served: list[object] = []
+
+    def serve(app: object, host: str, port: int) -> None:
+        served.append(app)
+
+    monkeypatch.setattr(cli, "CrossEncoderReranker", no_reranker)
+    monkeypatch.setattr(cli.uvicorn, "run", serve)
+
+    result = CliRunner().invoke(cli.app, ["web", "--no-rerank"])
+
+    assert result.exit_code == 0, result.output
+    assert len(served) == 1

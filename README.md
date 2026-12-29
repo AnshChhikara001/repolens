@@ -108,7 +108,8 @@ It prints markdown tables like the ones in [`evals/results/`](evals/results/).
 ### Web app
 
 ```sh
-uv run repolens web         # http://127.0.0.1:8000
+uv run repolens web              # http://127.0.0.1:8000
+uv run repolens web --no-rerank  # about 150 MB of memory instead of 860
 ```
 
 Pick a demo repo and one of its questions, or ask your own and watch the Code Navigator's steps come in before the answer. Each claim in the answer has a colour; click it to see the cited lines next to it, with a link to them on GitHub at the pinned commit. The example answers are by Claude Sonnet 5 and show without a model call, with the recorded steps of their Run.
