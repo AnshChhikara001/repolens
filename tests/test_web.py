@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +14,12 @@ from repolens import cli, limits
 from repolens.code_navigator import AgentAction
 from repolens.config import Settings
 from repolens.ingest import ingest
-from repolens.llm import LLM, LLMError
+from repolens.llm import LLM, LLMError, Reply
 from repolens.report import Citation, Finding
 from repolens.report_writer import ReportDraft
 from repolens.snapshot import RepoRef
 from repolens.store import ChunkStore
+from repolens.web import app as web_app
 from repolens.web.app import create_app
 
 pytestmark = pytest.mark.usefixtures("clean_env")
@@ -237,6 +239,24 @@ def test_a_slow_model_ends_the_stream_with_a_message(client: TestClient, models:
 
     assert events[-1][0] == "error"
     assert "took longer than" in events[-1][1]["message"]
+
+
+def test_the_stream_is_kept_open_while_the_model_is_slow(
+    client: TestClient, models: Models, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class SlowLLM(ScriptedLLM):
+        def structured[T: BaseModel](self, system: str, user: str, schema: type[T]) -> Reply[T]:
+            time.sleep(0.2)
+            return super().structured(system, user, schema)
+
+    monkeypatch.setattr(web_app, "KEEP_ALIVE_S", 0.05)
+    models.next = SlowLLM(NOTHING_NEW, AgentAction(action="answer", findings=[]))
+
+    response = client.post("/api/ask", json={"snapshot": SNAPSHOT, "question": QUESTION})
+
+    messages = response.text.strip().split("\n\n")
+    assert ": keep-alive" in messages  # a comment, which a reader of the stream skips
+    assert messages[-1].startswith("event: report\n")
 
 
 def test_a_question_must_not_be_empty(client: TestClient, models: Models) -> None:

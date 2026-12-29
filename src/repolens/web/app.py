@@ -36,6 +36,8 @@ STATIC = HERE / "static"
 MAX_QUESTION_CHARS = 500
 # The Run log events the page shows while a Run works.
 PROGRESS_EVENTS = frozenset({"tool", "step"})
+# One model call can take a minute. A proxy may close a stream that is silent for that long.
+KEEP_ALIVE_S = 15.0
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +129,14 @@ def create_app(
         def stream() -> Iterator[str]:
             events: queue.Queue[tuple[str, object] | None] = queue.Queue()
             threading.Thread(target=answer, args=(events,), daemon=True).start()
-            while (item := events.get()) is not None:
+            while True:
+                try:
+                    item = events.get(timeout=KEEP_ALIVE_S)
+                except queue.Empty:
+                    yield ": keep-alive\n\n"  # a comment, which the page skips
+                    continue
+                if item is None:
+                    return
                 name, data = item
                 yield f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
