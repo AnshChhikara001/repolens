@@ -219,6 +219,30 @@ def test_the_visitor_address_is_the_one_the_proxy_added(client: TestClient, mode
     assert status("7.7.7.7") == 200
 
 
+def test_the_visitor_address_can_come_from_a_header_the_host_sets(
+    store: ChunkStore, examples: Path, tmp_path: Path, models: Models
+) -> None:
+    ingest(RepoRef("acme", "shop"), FixtureSource(), FakeEmbedder(), store)
+    settings = Settings(
+        database_url=store.url,
+        runs_dir=tmp_path / "runs",
+        google_api_key=SecretStr("our-key"),
+        demo_runs_per_hour=1,
+        visitor_address_header="CF-Connecting-IP",
+    )
+    client = TestClient(create_app(settings, FakeEmbedder(), None, examples))
+
+    def status(visitor: str, proxy: str) -> int:
+        models.script(NOTHING_NEW, AgentAction(action="answer", findings=[]))
+        body = {"snapshot": SNAPSHOT, "question": QUESTION}
+        headers = {"CF-Connecting-IP": visitor, "X-Forwarded-For": f"{visitor}, {proxy}"}
+        return client.post("/api/ask", json=body, headers=headers).status_code
+
+    assert status("1.1.1.1", "10.0.0.1") == 200
+    assert status("1.1.1.1", "10.0.0.2") == 429  # the same visitor through another proxy
+    assert status("2.2.2.2", "10.0.0.1") == 200
+
+
 def test_a_failed_model_call_ends_the_stream_with_a_message(
     client: TestClient, models: Models
 ) -> None:

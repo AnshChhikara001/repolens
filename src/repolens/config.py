@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     github_token: SecretStr | None = None
     demo_runs_per_hour: Annotated[int, Field(ge=1)] = DEFAULT_DEMO_RUNS_PER_HOUR
     demo_runs_per_day: Annotated[int, Field(ge=1)] = DEFAULT_DEMO_RUNS_PER_DAY
+    visitor_address_header: str | None = None
 
 
 class ModelConfigError(Exception):

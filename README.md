@@ -7,6 +7,8 @@
 
 repolens is an agentic code Q&A tool. One agent searches and reads the code until it can answer, a deterministic verifier drops every citation to lines the model wasn't shown, and a pinned eval measures how often it finds the right code. It's plain Python with a small model layer for Gemini and Claude and no agent framework, so every step is explainable.
 
+**[Try the live demo](https://repolens-4g41.onrender.com)**: six open-source repos, no setup. It runs on a free server that sleeps when idle, so the first load can take about a minute. Live questions there use Gemini 3.1 Flash-Lite without the reranker, so the results below, measured with it, are for a different setup.
+
 ![The web app: a question about encode/httpx, the answer with each claim in its own colour, and the cited lines of httpx/_client.py at the pinned commit](docs/images/web-app.png)
 
 ## Results
@@ -132,7 +134,7 @@ uv run pyright              # strict mode
 - [x] **M2** Agentic Q&A, measured: one agent with search, read and define Tools, verified citations, a pinned eval
 - [ ] **M3** Showcase and safety
   - [x] A web app that shows the Code Navigator's steps and opens each Citation to its code
-  - [ ] A hosted demo ([#39](https://github.com/AnshChhikara001/repolens/issues/39))
+  - [x] A [hosted demo](https://repolens-4g41.onrender.com) ([#39](https://github.com/AnshChhikara001/repolens/issues/39))
   - [x] Guardrails: prompt-injection scan and secret redaction ([#36](https://github.com/AnshChhikara001/repolens/issues/36))
   - [ ] Ingest your own repo with your own key ([#43](https://github.com/AnshChhikara001/repolens/issues/43))
 

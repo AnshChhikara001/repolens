@@ -115,7 +115,7 @@ def rate_limited(retry_delay: str | None) -> httpx.Response:
     return httpx.Response(429, json={"error": error | {"details": details}})
 
 
-def test_a_gemini_rate_limit_is_retried_once_after_the_delay_it_asks_for() -> None:
+def test_a_gemini_rate_limit_is_retried_after_the_delay_it_asks_for() -> None:
     replies = iter([rate_limited("7s"), gemini_reply(ANSWER.model_dump_json())])
     llm, recorder = gemini(lambda request: next(replies))
 
@@ -126,14 +126,35 @@ def test_a_gemini_rate_limit_is_retried_once_after_the_delay_it_asks_for() -> No
     assert len(recorder.bodies) == 2
 
 
-def test_a_gemini_rate_limit_after_the_retry_is_an_error() -> None:
+def test_a_gemini_rate_limit_that_outlasts_the_delay_is_retried_with_longer_waits() -> None:
+    replies = iter(
+        [rate_limited("0.5s"), rate_limited("0.5s"), gemini_reply(ANSWER.model_dump_json())]
+    )
+    llm, recorder = gemini(lambda request: next(replies))
+
+    reply = llm.structured(SYSTEM, QUESTION, Answer)
+
+    assert reply.value == ANSWER
+    assert recorder.waits == [0.5, 5.0]
+
+
+def test_a_gemini_rate_limit_after_the_last_retry_is_an_error() -> None:
     llm, recorder = gemini(lambda request: rate_limited("0.5s"))
 
     with pytest.raises(LLMError, match=r"^google:gemini-test: 429 RESOURCE_EXHAUSTED, Quota"):
         llm.structured(SYSTEM, QUESTION, Answer)
 
-    assert recorder.waits == [0.5]
-    assert len(recorder.bodies) == 2
+    assert recorder.waits == [0.5, 5.0, 15.0]
+    assert len(recorder.bodies) == 4
+
+
+def test_gemini_rate_limit_waits_stay_within_a_minute_in_all() -> None:
+    llm, recorder = gemini(lambda request: rate_limited("40s"))
+
+    with pytest.raises(LLMError, match="429 RESOURCE_EXHAUSTED"):
+        llm.structured(SYSTEM, QUESTION, Answer)
+
+    assert recorder.waits == [40.0]
 
 
 @pytest.mark.parametrize("retry_delay", [None, "3600s"])

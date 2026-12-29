@@ -100,7 +100,7 @@ def create_app(
         if body.snapshot not in demo_repos():
             raise HTTPException(404, f"{body.snapshot} is not a demo repo.")
         try:
-            llm = llm_for_visitor(settings, limits, _address(request), body.api_key)
+            llm = llm_for_visitor(settings, limits, _address(request, settings), body.api_key)
         except LimitExceeded as exc:
             raise HTTPException(429, str(exc)) from exc
         except ModelConfigError as exc:
@@ -150,8 +150,15 @@ def _snapshot(text: str) -> Snapshot:
     return Snapshot(repo.owner, repo.name, repo.ref or "")
 
 
-def _address(request: Request) -> str:
-    """The visitor's address: the last one a proxy added, since a visitor can write the others."""
+def _address(request: Request, settings: Settings) -> str:
+    """The visitor's address: from the header the host sets, if one is configured.
+
+    Otherwise the last address a proxy added, since a visitor can write the others.
+    """
+    if settings.visitor_address_header:
+        address = request.headers.get(settings.visitor_address_header)
+        if address:
+            return address.strip()
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.rsplit(",", 1)[-1].strip()

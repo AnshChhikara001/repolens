@@ -59,9 +59,11 @@ class ModelCall:
 
 # Each retry may wait the full CHAT_TIMEOUT, so keep them few.
 MAX_RETRIES = 2
-# A Gemini rate limit (429) says how long to wait; we wait that long and retry once, unless
+# A Gemini rate limit (429) says how long to wait, but the next call can hit it again. We wait
+# that long, and at least this long before each retry, unless the waits together would be
 # it's longer than this (a daily quota asks for hours).
 MAX_RATE_LIMIT_WAIT_S = 60.0
+RATE_LIMIT_WAITS_S = (0.0, 5.0, 15.0)
 # The SDK's own backoff waits seconds, too short for a quota, so it retries only these.
 GEMINI_RETRY_STATUS_CODES = [408, 500, 502, 503, 504]
 # Low effort keeps Claude's latency and output tokens down; the answers are short and grounded.
@@ -105,14 +107,22 @@ class GeminiLLM:
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         try:
-            try:
-                started = time.perf_counter()
-                response = self._generate(user, config)
-            except genai_errors.APIError as exc:
-                wait_s = _retry_delay(exc)
-                if wait_s is None or wait_s > MAX_RATE_LIMIT_WAIT_S:
-                    raise
-                self._sleep(wait_s)
+            waited_s = 0.0
+            for least_s in RATE_LIMIT_WAITS_S:
+                try:
+                    started = time.perf_counter()
+                    response = self._generate(user, config)
+                    break
+                except genai_errors.APIError as exc:
+                    asked_s = _retry_delay(exc)
+                    if asked_s is None:
+                        raise
+                    wait_s = max(asked_s, least_s)
+                    if waited_s + wait_s > MAX_RATE_LIMIT_WAIT_S:
+                        raise
+                    self._sleep(wait_s)
+                    waited_s += wait_s
+            else:
                 started = time.perf_counter()
                 response = self._generate(user, config)
         except httpx.TimeoutException as exc:
