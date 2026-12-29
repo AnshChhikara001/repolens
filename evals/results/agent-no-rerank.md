@@ -1,6 +1,6 @@
 # The agent without the reranker
 
-Recorded 2026-12-29 with `repolens eval --no-rerank` on all 29 [Eval questions](../questions.toml), one run, at commit `6fba67f`. This is the setup of the hosted demo ([ADR-0016](../../docs/adr/0016-demo-on-render-and-neon.md)).
+Recorded 2026-12-29 with `repolens eval --no-rerank` on all 29 [Eval questions](../questions.toml), one run, at commit `6fba67f`. The hosted demo also runs without the reranker, but with a `CHAT_TIMEOUT` of 30 s instead of the 120 s used here ([ADR-0016](../../docs/adr/0016-demo-on-render-and-neon.md)).
 
 **Not a comparison of reranking on and off.** The [last results with reranking](tests-below-source.md) (84% file recall, 72% symbol recall) are from 2026-10-03, and the code has changed since. A comparison needs both setups run on the same commit.
 
